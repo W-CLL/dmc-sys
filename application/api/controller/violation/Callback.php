@@ -75,10 +75,10 @@ class Callback
         $content = json_decode($info['content'],true);
         \think\Log::write("违规积分回调参数：".json_encode($data), 'wgjf');
         $insert = [
-            "advertiser_id" => $content['advertiser_id'],
-            "ad_id" => $content['ad_id'],
-            "material_id" => $content['material_id'],
-            "event_id" => $content['event_id'],
+            "advertiser_id" => $content['advertiser_id'] ?? 0,
+            "ad_id" => $content['ad_id'] ?? 0,
+            "material_id" => $content['material_id'] ?? 0,
+            "event_id" => $content['event_id'] ?? 0,
             "violation_evidence_img" => $content['violation_evidence_img'] ?? NULL,
             "type" => $this->event[$info['event']] ?? 0,
             "score" => $content['score'],
