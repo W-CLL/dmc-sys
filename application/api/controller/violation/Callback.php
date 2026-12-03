@@ -3,9 +3,11 @@
 namespace app\api\controller\violation;
 
 use app\api\controller\fission\AuthTokenUtil;
+use app\common\library\ViolationMaterialScan;
 use jlqc\FundManagement;
 use qywx\Api;
 use think\Cache;
+use think\Config;
 use think\Db;
 use think\Env;
 use think\Exception;
@@ -70,9 +72,9 @@ class Callback
         }
 
 
-        $data = json_decode($body, true);
-        $info = json_decode($data['data'],true);
-        $content = json_decode($info['content'],true);
+        $data = json_decode($body, true, 512, JSON_BIGINT_AS_STRING);
+        $info = json_decode($data['data'], true, 512, JSON_BIGINT_AS_STRING);
+        $content = json_decode($info['content'], true, 512, JSON_BIGINT_AS_STRING);
         \think\Log::write("违规积分回调参数：".json_encode($data), 'wgjf');
         $insert = [
             "advertiser_id" => $content['advertiser_id'] ?? 0,
@@ -87,7 +89,18 @@ class Callback
             "illegal_type" => $this->illegal_type[$content['illegal_type']] ?? 0,
             "create_time" => time()
         ];
-        Db::name('violation')->insert($insert);
+        $violationId = Db::name('violation')->insertGetId($insert);
+        // 回调只创建本地任务，跨账户接口查询由队列执行。
+        if (Config::get('violation_material_scan.auto_enabled')
+            && (int)$insert['type'] === 1 && (int)$insert['status'] === 4
+            && ViolationMaterialScan::validId($insert['material_id'])
+            && ViolationMaterialScan::validId($insert['advertiser_id'])) {
+            try {
+                (new ViolationMaterialScan())->start($insert + ['id' => $violationId], 'auto');
+            } catch (\Throwable $e) {
+                \think\Log::error('违规素材自动排查创建异常，记录 ' . $violationId . '：' . $e->getMessage());
+            }
+        }
         try {
             if (in_array($insert['status'],[1,4])){
                 $prefix = $insert['status'] == 4 ? '扣分' : '撤销';

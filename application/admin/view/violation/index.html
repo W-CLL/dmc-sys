@@ -59,6 +59,7 @@
                             <i class="fa fa-refresh"></i> </a>
                         <a href="javascript:;" class="btn btn-success btn-view {:$auth->check('violation/view')?'':'hide'}" title="查看详情" >
                             <i class="fa fa-eye"></i> 查看详情</a>
+                        <span class="text-muted" style="margin-left: 12px;">点击违规素材ID或“关联账户”查看代理旗下分布，新违规自动排查并跟踪90天。</span>
                     </div>
                     <table id="table" class="table table-striped table-bordered table-hover table-nowrap"
                            data-operate-view="{:$auth->check('violation/view')}"

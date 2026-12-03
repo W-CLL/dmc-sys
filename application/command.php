@@ -18,4 +18,8 @@ return [
     'app\admin\command\Addon',
     'app\admin\command\Api',
     'app\command\ExecuteSubjectPolicy',
+    'app\command\RecoverViolationMaterialScan',
+    'app\command\WorkViolationMaterialScan',
+    'app\command\WatchViolationMaterial',
+    'app\command\InitializeViolationMaterialScan',
 ];
