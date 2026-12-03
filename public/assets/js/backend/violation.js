@@ -39,10 +39,10 @@ define(['jquery', 'bootstrap', 'backend', 'table', 'form'], function ($, undefin
                         {field: 'material_scan', title: '关联账户', operate: false, formatter: function (value, row) {
                             if (!/^[1-9][0-9]*$/.test(String(row.material_id))) return '<span class="text-muted">无素材ID</span>';
                             if (row.scan_unavailable) return '<span class="text-muted">待启用</span>';
-                            var text = value ? '累计 ' + Number(value.associated_count) + ' 个账户' : '未排查';
+                            var text = value ? '累计 ' + Number(value.associated_count) + ' 个账户' : (Number(row.type) === 1 ? '未排查' : '更新记录');
                             var detail = value && value.waiting_initialization ? '等待历史初始化' : (value && value.task_status !== null && value.task_status < 3
                                 ? '排查中 ' + Number(value.checked_count) + '/' + Number(value.account_total)
-                                : (value && value.active ? '90天跟踪中' : (value ? '跟踪已结束' : '点击查看或开始排查')));
+                                : (value && value.active ? '90天跟踪中' : (value ? '跟踪已结束' : (Number(row.type) === 1 ? '点击查看或开始排查' : '不触发关联排查'))));
                             return '<a href="javascript:;" class="btn-material-distribution" data-id="' + row.id + '">' + text + '</a><br><small class="text-muted">' + detail + '</small>';
                         }},
                         {field: 'event_id', title: '违规单ID', operate: 'LIKE', formatter: escapeText},
@@ -236,6 +236,7 @@ define(['jquery', 'bootstrap', 'backend', 'table', 'form'], function ($, undefin
             var active = false;
             var submitting = false;
             var initializing = false;
+            var canStart = Config.scanCanStart === true;
             var taskStatus = {0: '排队中', 1: '获取代理账户中', 2: '排查中', 3: '本轮完成', 4: '本轮完成，部分账户失败', 5: '排查失败'};
             var accountStatus = {0: '待完成', 1: '检测到素材', 2: '安全／无检测', 3: '查询失败'};
             function escape(value) {
@@ -264,15 +265,15 @@ define(['jquery', 'bootstrap', 'backend', 'table', 'form'], function ($, undefin
                     + '，含失败项 ' + initialization.task_failed + '，无效数据跳过 ' + initialization.skipped_records
                     + (initializing ? '。新违规已登记，历史排查结束后自动执行。' : '')
                     + (initialization.last_error ? ' ' + initialization.last_error : '') : '');
-                startButton.prop('disabled', active || submitting || initializing).text(active ? '本轮排查中' : (initializing ? '等待历史初始化' : (watch && watch.active ? '立即重新排查' : '排查并跟踪90天')));
-                retryButton.prop('disabled', submitting || !task || [4, 5].indexOf(Number(task.status)) < 0)
+                startButton.prop('disabled', !canStart || active || submitting || initializing).text(!canStart ? '更新记录不发起排查' : (active ? '本轮排查中' : (initializing ? '等待历史初始化' : (watch && watch.active ? '立即重新排查' : '排查并跟踪90天'))));
+                retryButton.prop('disabled', !canStart || submitting || !task || [4, 5].indexOf(Number(task.status)) < 0)
                     .text(task && Number(task.status) === 5 ? '重试获取账户' : '仅重试失败账户');
                 $('#metric-associated').text(watch ? watch.associated_count : 0);
                 $('#watch-summary').text(watch ? (watch.active ? '持续跟踪至 ' : '跟踪已于 ') + timeText(watch.monitor_until)
                     + (watch.active ? '。每 ' + Math.round(Number(watch.rescan_interval) / 3600) + ' 小时复查，下次 ' + timeText(watch.next_scan_time) : ' 结束。可手动重新开启。')
-                    : '收到新违规后自动开始，首次排查后默认每天复查，持续90天。');
+                    : (canStart ? '收到新违规后自动开始，首次排查后默认每天复查，持续90天。' : '更新违规积分记录不触发关联排查，可查看同素材已有的结果。'));
                 if (!task) {
-                    $('#scan-summary').text(initializing ? '历史初始化进行中，本素材等待排查。' : '暂无排查记录，点击“排查并跟踪90天”开始。');
+                    $('#scan-summary').text(!canStart ? '更新记录只展示已有结果，当前素材暂无排查记录。' : (initializing ? '历史初始化进行中，本素材等待排查。' : '暂无排查记录，点击“排查并跟踪90天”开始。'));
                     $('#scan-error').text(watch && watch.last_error ? watch.last_error : '');
                     $('#scan-verdict').text('');
                     $('#metric-hit, #metric-checked, #metric-failed').text('—');
@@ -363,7 +364,7 @@ define(['jquery', 'bootstrap', 'backend', 'table', 'form'], function ($, undefin
             });
             $('#refresh-material-scan').on('click', refresh);
             function submitScan(retryFailed) {
-                if (active || submitting || (initializing && !retryFailed)) {
+                if (!canStart || active || submitting || (initializing && !retryFailed)) {
                     return;
                 }
                 submitting = true;
@@ -381,7 +382,7 @@ define(['jquery', 'bootstrap', 'backend', 'table', 'form'], function ($, undefin
                     return false;
                 }, function () {
                     submitting = false;
-                    startButton.prop('disabled', active || initializing);
+                    startButton.prop('disabled', !canStart || active || initializing);
                     refresh();
                 });
             }

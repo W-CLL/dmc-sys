@@ -35,7 +35,7 @@ class ViolationMaterialBootstrap
         $now = $this->now();
         $start = $this->today()->modify('-89 days')->getTimestamp();
         $maxId = (int)Db::name('violation')->max('id');
-        $total = Db::name('violation')->where('id', '<=', $maxId)
+        $total = Db::name('violation')->where('type', 1)->where('id', '<=', $maxId)
             ->where('create_time', '>=', $start)->where('create_time', '<=', $now)->count();
         try {
             Db::name(self::TABLE)->insert([
@@ -95,7 +95,7 @@ class ViolationMaterialBootstrap
             $state = Db::name(self::TABLE)->find(1);
             if ((int)$state['status'] === 1) {
                 $limit = max(1, min(500, (int)$limit));
-                $records = Db::name('violation')->where('id', '>', $state['cursor_id'])
+                $records = Db::name('violation')->where('type', 1)->where('id', '>', $state['cursor_id'])
                     ->where('id', '<=', $state['snapshot_max_id'])->where('create_time', '>=', $state['history_start'])
                     ->where('create_time', '<=', $state['snapshot_until'])->order('id')->limit($limit)->select();
                 $processed = 0;

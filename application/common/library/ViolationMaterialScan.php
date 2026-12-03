@@ -114,7 +114,15 @@ class ViolationMaterialScan
 
     public function start(array $violation, $trigger = 'manual')
     {
+        $this->assertNewViolation($violation);
         return $this->startForScope($violation, $this->scope($violation), $trigger);
+    }
+
+    protected function assertNewViolation(array $violation)
+    {
+        if ((int)($violation['type'] ?? 0) !== 1) {
+            throw new \RuntimeException('仅新增违规积分记录可发起关联账户排查，更新记录只展示已有结果');
+        }
     }
 
     protected function startForScope(array $violation, array $scope, $trigger)
@@ -201,6 +209,7 @@ class ViolationMaterialScan
 
     public function startHistorical(array $violation, array $scope)
     {
+        $this->assertNewViolation($violation);
         return $this->startForScope($violation, $scope, 'init');
     }
 
@@ -220,6 +229,7 @@ class ViolationMaterialScan
     /** 已完成的成功结果保留，只恢复失败账户；范围枚举失败则从已保存游标续查。 */
     public function retryFailed(array $violation, $taskId)
     {
+        $this->assertNewViolation($violation);
         $scope = $this->scope($violation);
         $original = Db::name(self::TASK_TABLE)->where($scope)->where('id', (int)$taskId)->find();
         if (!$original) {

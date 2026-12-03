@@ -131,9 +131,28 @@ foreach (array_filter(array_map('trim', explode(';', $sql))) as $statement) {
 Db::execute('CREATE TABLE fa_company (advertiser_id TEXT, agent_id TEXT, name TEXT, company_name TEXT, kahuna TEXT)');
 Db::execute('CREATE TABLE fa_violation (id INTEGER PRIMARY KEY, advertiser_id TEXT, material_id TEXT, event_id TEXT, score INTEGER, status INTEGER, type INTEGER, create_time INTEGER)');
 Db::name('company')->insert(['advertiser_id' => '1882796981988555', 'agent_id' => '1739518270441480', 'name' => '测试账户', 'company_name' => '测试主体']);
-$violation = ['id' => 1, 'advertiser_id' => '1882796981988555', 'material_id' => '7683478094251425838'];
+$violation = ['id' => 1, 'advertiser_id' => '1882796981988555', 'material_id' => '7683478094251425838', 'type' => 1];
 $gateway = new FakeMaterialGateway();
 $service = new TestMaterialScan($gateway);
+$updatedViolation = array_merge($violation, ['type' => 2]);
+foreach (['auto', 'manual'] as $trigger) {
+    $rejectedUpdate = false;
+    try {
+        $service->start($updatedViolation, $trigger);
+    } catch (RuntimeException $e) {
+        $rejectedUpdate = strpos($e->getMessage(), '仅新增') !== false;
+    }
+    verify($rejectedUpdate, '更新违规积分仍可从 ' . $trigger . ' 入口发起关联排查');
+}
+$rejectedUpdate = false;
+try {
+    $service->startHistorical($updatedViolation, $service->scope($updatedViolation));
+} catch (RuntimeException $e) {
+    $rejectedUpdate = strpos($e->getMessage(), '仅新增') !== false;
+}
+verify($rejectedUpdate && !Db::name(ViolationMaterialScan::TASK_TABLE)->count()
+    && !Db::name(ViolationMaterialScan::WATCH_TABLE)->count() && !Db::name(ViolationMaterialBootstrap::TABLE)->count()
+    && !$service->queued && !$gateway->cursors && !$gateway->batches, '更新类型触发了初始化、跟踪、入队或平台请求');
 $task = $service->start($violation, 'auto');
 $id = $task['id'];
 verify($task['start_date'] === '2026-09-05' && $task['end_date'] === '2026-12-03', '90 天日期边界不正确');
@@ -155,6 +174,16 @@ verify($hit['rows'][0]['matches'][0]['material_id'] === '7683478094251425838', '
 verify($hit['rows'][0]['account_name'] === '测试账户', '本地账户信息没有补充');
 $failed = $service->results($violation, $id, 'failed');
 verify($failed['total'] == 1 && $failed['rows'][0]['attempts'] == 3, '接口错误没有独立重试三次');
+$queueBeforeUpdateRetry = count($service->queued);
+$rejectedUpdate = false;
+try {
+    $service->retryFailed($updatedViolation, $id);
+} catch (RuntimeException $e) {
+    $rejectedUpdate = strpos($e->getMessage(), '仅新增') !== false;
+}
+verify($rejectedUpdate && count($service->queued) === $queueBeforeUpdateRetry
+    && $service->results($updatedViolation, $id, 'failed')['rows'][0]['attempts'] == 3,
+    '更新记录无法只读查看已有结果，或从失败重试入口触发了查询');
 $safe = $service->results($violation, $id, 'safe');
 verify($safe['total'] == 2 && $safe['rows'][0]['status'] == 2, '成功未检出的账户未归入安全／无检测');
 verify($service->step($id) && $service->results($violation, $id)['task']['checked_count'] == 4, '重复消费使计数翻倍');
@@ -267,7 +296,7 @@ $watchGateway = new FakeMaterialGateway();
 $watchGateway->permanentFailure = true;
 $watchService = new TestMaterialScan($watchGateway);
 $watchService->clock = (new DateTimeImmutable('2026-12-03 12:00:00', new DateTimeZone('Asia/Shanghai')))->getTimestamp();
-$watchedViolation = ['id' => 100, 'advertiser_id' => '1882796981988555', 'material_id' => '123456789'];
+$watchedViolation = ['id' => 100, 'advertiser_id' => '1882796981988555', 'material_id' => '123456789', 'type' => 1];
 $watched = $watchService->start($watchedViolation, 'auto');
 $watch = Db::name(ViolationMaterialScan::WATCH_TABLE)->where('material_id', '123456789')->find();
 verify((int)$watch['monitor_until'] === $watchService->clock + 90 * 86400, '跟踪期不是从收到违规起90天');
@@ -368,21 +397,21 @@ Db::name('violation')->insertAll([
     array_merge($base, ['id' => 10, 'create_time' => $historyStart - 1]),
     array_merge($base, ['id' => 11, 'create_time' => $historyStart]),
     array_merge($base, ['id' => 12, 'create_time' => $historyStart + 10]),
-    array_merge($base, ['id' => 13, 'create_time' => $historyStart + 20, 'type' => 2, 'status' => 1]),
+    array_merge($base, ['id' => 13, 'create_time' => $historyStart + 20, 'material_id' => '8002', 'type' => 2]),
     array_merge($base, ['id' => 14, 'create_time' => $initScan->clock - 100, 'advertiser_id' => '1002']),
     array_merge($base, ['id' => 15, 'create_time' => $initScan->clock - 50, 'advertiser_id' => '1005']),
     array_merge($base, ['id' => 16, 'create_time' => $initScan->clock - 20, 'material_id' => '0']),
     array_merge($base, ['id' => 17, 'create_time' => $initScan->clock + 1, 'material_id' => '8003']),
 ]);
 Config::set('violation_material_scan.initialize_history', false);
-$preexisting = $initScan->start(['id' => 100, 'advertiser_id' => '1882796981988555', 'material_id' => '9002']);
+$preexisting = $initScan->start(['id' => 100, 'advertiser_id' => '1882796981988555', 'material_id' => '9002', 'type' => 1]);
 Config::set('violation_material_scan.initialize_history', true);
 $initializer = new TestMaterialBootstrap($initScan);
 verify($initializer->status() === null, '查看状态不应创建初始化快照');
 verify(!$initScan->step($preexisting['id']) && !$initGateway->cursors && $initializer->status()['active'],
     'worker 先于定时器启动时没有先建立历史初始化屏障');
 $init = $initializer->advance(true, 2);
-verify($init['status'] == 1 && $init['record_total'] == 6 && $init['processed_records'] == 2 && $init['task_total'] == 1,
+verify($init['status'] == 1 && $init['record_total'] == 5 && $init['processed_records'] == 2 && $init['task_total'] == 1,
     '初始化近90天范围、快照时间或批量登记不正确');
 verify($init['snapshot_max_id'] == 17 && $init['cursor_id'] == 12, '初始化快照或持久化游标不正确');
 verify($init['skipped_records'] == 0, '第一批错误跳过记录');
@@ -405,18 +434,20 @@ verify($pendingResult['task'] === null && $pendingResult['initialization']['acti
 Config::set('violation_material_scan.initialize_history', false);
 verify($initScan->start($fresh, 'manual') === null && $initializer->active(), '关闭自动初始化后错误放行已经开始的初始化');
 Config::set('violation_material_scan.initialize_history', true);
-$init = (new TestMaterialBootstrap($initScan))->advance(true, 2);
+$init = (new TestMaterialBootstrap($initScan))->advance(true, 1);
 verify($init['cursor_id'] == 14 && $init['task_total'] == 1, '进程重启后未从游标续跑，或同代理跨账户素材没有去重');
 verify($init['skipped_records'] == 0, '第二批错误跳过记录');
+verify(!Db::name(ViolationMaterialScan::WATCH_TABLE)->where('material_id', '8002')->count()
+    && !Db::name(ViolationMaterialScan::TASK_TABLE)->where('material_id', '8002')->count(), '历史初始化为更新违规积分建立了跟踪或排查任务');
 $initScan->queueAvailable = false;
 $init = $initializer->advance(true, 2);
 verify($init['cursor_id'] == 14 && $init['last_error'] && $init['task_total'] == 2, '历史任务入队失败丢失游标或未保留任务');
 $initScan->queueAvailable = true;
 $init = $initializer->advance(true, 2);
-verify($init['processed_records'] == 6 && $init['skipped_records'] == 1 && $init['task_total'] == 2,
+verify($init['processed_records'] == 5 && $init['skipped_records'] == 1 && $init['task_total'] == 2,
     '历史去重、失败恢复、不同代理隔离或无效素材跳过不正确：' . json_encode($init, JSON_UNESCAPED_UNICODE));
 $init = $initializer->advance(true, 2);
-verify($init['status'] == 2 && $init['task_finished'] == 0 && $init['record_total'] == 6,
+verify($init['status'] == 2 && $init['task_finished'] == 0 && $init['record_total'] == 5,
     '初始化未等待历史平台排查完成，或新流水被加入固定快照');
 verify($initScan->scheduleDue() === 0 && !Db::name(ViolationMaterialScan::TASK_TABLE)->where('material_id', '9001')->count(),
     '历史未完成前调度了新增素材');
@@ -469,5 +500,12 @@ foreach ([ViolationMaterialScan::ACCOUNT_TABLE, ViolationMaterialScan::TASK_TABL
 $emptyInit = (new TestMaterialBootstrap($initScan))->advance();
 verify($emptyInit['status'] == 3 && $emptyInit['record_total'] == 0 && $emptyInit['task_total'] == 0,
     '没有历史记录时初始化未正常完成');
+Db::name(ViolationMaterialBootstrap::TABLE)->where('id', 1)->delete();
+Db::name('violation')->insert(array_merge($base, ['id' => 21, 'type' => 2, 'create_time' => $initScan->clock - 100]));
+$queuedBefore = count($initScan->queued);
+$updateOnlyInit = (new TestMaterialBootstrap($initScan))->advance();
+verify($updateOnlyInit['status'] == 3 && $updateOnlyInit['record_total'] == 0 && $updateOnlyInit['task_total'] == 0
+    && count($initScan->queued) === $queuedBefore && !Db::name(ViolationMaterialScan::WATCH_TABLE)->count(),
+    '只有更新违规积分时仍进行了历史关联排查或阻塞了初始化完成');
 $passed = true;
-echo "PASS: 代理全量分页、90天边界、并发上限、分页去重、大整数ID、延迟重试、失败重试、永久权限错误、范围恢复、自动去重、90天跟踪与到期、跨天复查、实时与累计关联、扣分账户隔离、申诉去重、模板转义、重复消费与定时恢复、历史初始化快照与续跑、存量去重、先历史后新增、初始化失败恢复与重启不重扫。\n";
+echo "PASS: 代理全量分页、90天边界、并发上限、分页去重、大整数ID、延迟重试、失败重试、永久权限错误、范围恢复、自动去重、90天跟踪与到期、跨天复查、实时与累计关联、扣分账户隔离、申诉去重、模板转义、重复消费与定时恢复、历史初始化快照与续跑、存量去重、先历史后新增、初始化失败恢复与重启不重扫、仅新增类型触发排查与更新记录只读查看。\n";

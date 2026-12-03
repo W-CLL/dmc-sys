@@ -167,6 +167,7 @@ class Violation extends Backend
             Session::set('__violation_material_token__', $token);
         }
         $this->assignconfig('scanViolationId', (int)$row['id']);
+        $this->assignconfig('scanCanStart', (int)$row['type'] === 1);
         $this->assignconfig('scanToken', $token);
         $this->view->assign('row', $row);
         $this->view->assign('scope', $scope);
