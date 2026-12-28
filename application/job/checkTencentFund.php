@@ -56,7 +56,7 @@ class checkTencentFund
                                 }else{
                                     $msg .= "\n 🔔". $account_id . "，💰总余额：" . number_format($balance / 100, 2) . "元";
                                 }
-                                Cache::set('send_warning_msg_'.$account_id,$balance,new DateTime(date('Y-m-d', strtotime('tomorrow'))));
+                                Cache::set('send_warning_msg_'.$account_id,$balance);
                             }
                         }
                     }
@@ -82,7 +82,7 @@ class checkTencentFund
                                 }else{
                                     $msg .= "\n 🔔". $wallet_id . "，💰总余额：" . $balance . "元";
                                 }
-                                Cache::set('send_warning_msg_'.$wallet_id,$balance,new DateTime(date('Y-m-d', strtotime('tomorrow'))));
+                                Cache::set('send_warning_msg_'.$wallet_id,$balance);
                             }
                         }
                     }

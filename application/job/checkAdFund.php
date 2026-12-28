@@ -58,7 +58,7 @@ class checkAdFund
                                 }else{
                                     $msg .= "\n 🔔".$item['account_id'] . "，💰余额：" . number_format($item['balance'] / 100, 2) . "元";
                                 }
-                                Cache::set('send_warning_msg_'.$item['account_id'],$item['balance'],new DateTime(date('Y-m-d', strtotime('tomorrow'))));
+                                Cache::set('send_warning_msg_'.$item['account_id'],$item['balance']);
                             }
                         }
                     }
@@ -81,7 +81,7 @@ class checkAdFund
                                 }else{
                                     $msg .= "\n 🔔".$item['wallet_id'] . "，💰余额：" . $item['basic_balance_info']['total_balance'] . "元";
                                 }
-                                Cache::set('send_warning_msg_'.$item['wallet_id'],$item['balance'],new DateTime(date('Y-m-d', strtotime('tomorrow'))));
+                                Cache::set('send_warning_msg_'.$item['wallet_id'],$item['balance']);
                             }
                         }
                     }
