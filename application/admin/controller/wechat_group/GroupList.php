@@ -17,6 +17,16 @@ class GroupList extends Backend
             $order = input("order","desc");
             $offset = input("offset",0);
             $limit = input("limit",10);
+        $keyword = input("keyword","");
+        if (empty($keyword)) {
+            $filter = json_decode(input('filter'), true);
+            if (is_array($filter) && !empty($filter['group_name'])) {
+                $keyword = $filter['group_name'];
+            }
+        }
+        if (!empty($keyword)) {
+            $wechat_group_model->where("group_name","like","%".$keyword."%");
+        }
             $list = $wechat_group_model
                 ->with('store')
                 ->order($sort, $order)

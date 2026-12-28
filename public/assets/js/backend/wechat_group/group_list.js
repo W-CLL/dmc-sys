@@ -19,9 +19,9 @@ define(['jquery', 'bootstrap', 'company', 'table', 'form'], function ($, undefin
             // 初始化表格
             table.bootstrapTable({
                 // ... 其他配置 ...
-                search: false, // 禁用默认搜索
-                commonSearch: false, // 启用普通表单搜索
-                searchFormVisible: true, // 控制搜索栏是否显示在页面上
+                search: true,
+                commonSearch: true,
+                searchFormVisible: true,
                 url: $.fn.bootstrapTable.defaults.extend.index_url,
                 pk: 'id',
                 sortName: 'id',
@@ -30,10 +30,10 @@ define(['jquery', 'bootstrap', 'company', 'table', 'form'], function ($, undefin
                 columns: [
                     [
                         {checkbox: true},
-                        {field: 'id', title: __('Id'),visible: false},
+                        {field: 'id', title: __('Id'), visible: false, searchable: false},
                         {field: 'group_name', title: "群名称"},
-                        {field: 'store.username', title: "绑定商户"},
-                        {field: 'operate', title: __('Operate'), table: table, events: Table.api.events.operate, formatter: Table.api.formatter.operate},
+                        {field: 'store.username', title: "绑定商户", searchable: false},
+                        {field: 'operate', title: __('Operate'), table: table, events: Table.api.events.operate, formatter: Table.api.formatter.operate, searchable: false},
                     ]
                 ]
             });
