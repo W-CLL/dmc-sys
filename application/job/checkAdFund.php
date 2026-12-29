@@ -51,8 +51,7 @@ class checkAdFund
                     foreach ($res['data']['list'] as $item){
                         if($item['balance'] <= $warning_value * 100){
                             $last_balance = Cache::get('send_warning_msg_'.$item['account_id']);
-                            $is_send = Cache::has('send_warning_msg_'.$item['account_id']);
-                            if(!$is_send || ($item['balance'] <= $last_balance - 300000 && $item['balance'] != $last_balance)){
+                            if($last_balance === false || ($item['balance'] <= $last_balance - 300000 && $item['balance'] != $last_balance)){
                                 if (!isset($msg)){
                                     $msg = "⚠ 注 意 ⚠：\n 下列【千川账户】余额💰不足，请及时充值！\n 🔔".$item['account_id'] . "，💰余额：" . number_format($item['balance'] / 100, 2) . "元";
                                 }else{
@@ -75,8 +74,7 @@ class checkAdFund
                     foreach ($res['data']['shared_wallet_balance_info'] as $item){
                         if($item['basic_balance_info']['total_balance'] <= $warning_value){
                             $last_balance = Cache::get('send_warning_msg_'.$item['wallet_id']);
-                            $is_send = Cache::has('send_warning_msg_'.$item['wallet_id']);
-                            if(!$is_send || ($item['basic_balance_info']['total_balance'] <= $last_balance - 3000 && $item['basic_balance_info']['total_balance'] != $last_balance)){
+                            if(!$last_balance === false || ($item['basic_balance_info']['total_balance'] <= $last_balance - 3000 && $item['basic_balance_info']['total_balance'] != $last_balance)){
                                 if (!isset($msg)){
                                     $msg = "⚠ 注 意 ⚠：\n 下列【千川子钱包】余额💰不足，请及时充值！\n 🔔".$item['wallet_id'] . "，💰余额：" . $item['basic_balance_info']['total_balance'] . "元";
                                 }else{
