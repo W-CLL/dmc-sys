@@ -49,9 +49,8 @@ class checkTencentFund
                         }
 
                         if($balance <= $warning_value * 100){
-                            $is_send = Cache::has('send_warning_msg_'.$account_id);
                             $last_send = Cache::get('send_warning_msg_'.$account_id);
-                            if(!$is_send || ($balance <= $last_send - 300000 && $balance != $last_send)){
+                            if($last_send === false || ($balance <= $last_send - 300000 && $balance != $last_send)){
                                 if (!isset($msg)){
                                     $msg = "⚠ 注 意 ⚠：\n 下列【子客账户】余额💰不足，请及时充值！\n 🔔". $account_id . "，💰总余额：" . number_format($balance / 100, 2) . "元";
                                 }else{
@@ -76,9 +75,8 @@ class checkTencentFund
                             $balance += $item['balance'];
                         }
                         if($balance <= $warning_value){
-                            $is_send = Cache::has('send_warning_msg_'.$wallet_id);
                             $last_send = Cache::get('send_warning_msg_'.$wallet_id);
-                            if(!$is_send || ($balance <= $last_send - 300000 && $balance != $last_send)){
+                            if($last_send === false || ($balance <= $last_send - 300000 && $balance != $last_send)){
                                 if (!isset($msg)){
                                     $msg = "⚠ 注 意 ⚠：\n 下列【腾讯钱包】余额💰不足，请及时充值！\n 🔔". $wallet_id . "，💰总余额：" . $balance . "元";
                                 }else{
